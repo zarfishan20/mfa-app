@@ -62,22 +62,39 @@ function LeadsContent() {
       return matchesSearch && matchesStatus;
     });
   }, [customers, searchTerm, statusFilter]);
-
-  const save = useMutation({
+const save = useMutation({
     mutationFn: async (d: Draft) => {
+      // Ensure all required fields exist to satisfy the database schema
       const payload = {
         name: d.name?.trim() || "Unnamed",
         phone: d.phone?.trim() || "000",
         email: d.email?.trim() || null,
-        address: [d.address_line1, d.address_line2, d.city, d.postcode].filter(Boolean).join(", "),
+        // Include the specific fields the database requires
+        address_line1: d.address_line1?.trim() || "Missing",
+        address_line2: d.address_line2?.trim() || null,
+        city: d.city?.trim() || "Missing",
+        postcode: d.postcode?.trim() || "Missing",
+        notes: d.notes?.trim() || null,
+        address: [d.address_line1, d.address_line2, d.city, d.postcode]
+          .filter(Boolean)
+          .join(", "),
       };
-      if (d.id) await supabase.from("customers").update(payload).eq("id", d.id);
-      else await supabase.from("customers").insert([payload]);
+
+      if (d.id) {
+        const { error } = await supabase.from("customers").update(payload).eq("id", d.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("customers").insert([payload]);
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["customers"] });
       setOpen(false);
-      toast.success("Saved!");
+      toast.success("Saved successfully");
+    },
+    onError: (e) => {
+      toast.error(e instanceof Error ? e.message : "Failed to save");
     },
   });
 
